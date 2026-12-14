@@ -627,7 +627,7 @@
           ${reactsHtml(it.id)}
           ${last ? `<span class="b-time">${timeOf(it.at)}</span>` : ''}
         </div>
-        <button class="b-more" data-act="more" data-id="${it.id}" data-kind="${it.k}" aria-label="React or reply">
+        <button class="b-more" data-act="more" data-id="${it.id}" data-kind="${it.k}" aria-label="React, reply or copy">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>
         </button>
       </div>`;
@@ -838,6 +838,18 @@
     }
   }
 
+  function copyable(id) {
+    const m = ((S.room && S.room.messages) || []).find((x) => x.id === id);
+    return !!(m && typeof m.text === 'string' && m.text && !m._locked);
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* fall back below */ }
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove(); return ok;
+  }
   function closePicker() { $$('.picker').forEach((p) => p.remove()); }
   function openPicker(id, kind, anchor) {
     closePicker();
@@ -851,6 +863,7 @@
     p.setAttribute('role', 'menu');
     p.innerHTML = EMOJI.map((e) => `<button role="menuitem" data-act="react" data-target="${id}" data-emoji="${e}" aria-label="React ${e}">${e}</button>`).join('')
       + `<span class="sep"></span><button class="txt" role="menuitem" data-act="reply" data-id="${id}">Reply</button>`
+      + (kind === 'msg' && copyable(id) ? `<button class="txt" role="menuitem" data-act="copy-msg" data-id="${id}">Copy</button>` : '')
       + (!mine && kind === 'msg' ? `<button class="txt" role="menuitem" data-act="report-msg" data-id="${id}">Report</button>` : '')
       + (!mine && kind !== 'msg' ? `<button class="txt" role="menuitem" data-act="report" data-id="${id}">Report</button>` : '');
     document.body.appendChild(p);
@@ -2828,6 +2841,12 @@
       S.replyTo = el.dataset.id;
       updateReplyStrip();
       const ta = $('#msg'); if (ta) ta.focus();
+    },
+    'copy-msg': async (el) => {
+      closePicker();
+      const m = ((S.room && S.room.messages) || []).find((x) => x.id === el.dataset.id);
+      if (!m || m._locked || !m.text) { toast('Nothing to copy yet', true); return; }
+      toast(await copyText(m.text) ? 'Copied' : 'Couldn\'t copy. Press and hold the text to select it.', true);
     },
     'reply-cancel': () => { S.replyTo = null; updateReplyStrip(); },
     'report-msg': (el) => {
